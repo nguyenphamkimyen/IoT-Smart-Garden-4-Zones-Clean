@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Giám Sát & Tưới Tiêu Nông Nghiệp Thông Minh</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+  <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-emerald-400">HỆ THỐNG NÔNG NGHIỆP THÔNG MINH (IoT MQTTS)</h1>
+      <p class="text-xs text-slate-400">Kiến trúc Gateway ESP32-S3 + ESP-NOW + TLSv1.3 Port 8883</p>
+    </div>
+    <div id="ws-status" class="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-400">
+      Đang kết nối Server...
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-6 space-y-6">
+    <!-- Lưới hiển thị 3 phân khu -->
+    <section id="zones-grid" class="grid grid-cols-1 md:grid-cols-2 gap-6"></section>
+
+    <!-- Nhật ký cảnh báo & sự cố Fail-safe -->
+    <section class="bg-slate-800 rounded-xl border border-slate-700 p-5">
+      <h2 class="text-base font-semibold text-amber-400 mb-3">Nhật ký Cảnh báo & Trạng thái Fail-safe</h2>
+      <div id="alert-list" class="space-y-2 text-sm text-slate-300 max-h-48 overflow-y-auto">
+        <p class="text-slate-500 italic">Chưa có cảnh báo nào được ghi nhận.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ws = new WebSocket(`ws://${location.host}`);
+    const wsStatus = document.getElementById('ws-status');
+    const zonesGrid = document.getElementById('zones-grid');
+    const alertList = document.getElementById('alert-list');
+
+    ws.onopen = () => {
+      wsStatus.textContent = 'Đã kết nối Realtime (MQTTS 8883)';
+      wsStatus.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400';
+    };
+
+    ws.onclose = () => {
+      wsStatus.textContent = 'Mất kết nối Server';
+      wsStatus.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-400';
+    };
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      if (data.type === 'STATE_UPDATE') {
+        renderZones(data.farmState);
+        renderAlerts(data.alertLogs);
+      }
+    };
+
+    function sendCmd(zoneId, action, value = null) {
+      ws.send(JSON.stringify({ zoneId, action, value }));
+    }
+
+    function renderZones(farmState) {
+      zonesGrid.innerHTML = Object.entries(farmState).map(([id, z]) => `
+        <div class="bg-slate-800 rounded-xl border ${z.online ? 'border-slate-700' : 'border-rose-500/50'} p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex justify-between items-start gap-2 mb-3">
+              <h3 class="font-bold text-base text-white">${z.name}</h3>
+              <span class="px-2 py-0.5 rounded text-xs font-medium ${z.online ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">
+                ${z.online ? 'Trực tuyến' : 'Ngoại tuyến'}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center my-4">
+              <div class="bg-slate-900/80 p-3 rounded-lg">
+                <div class="text-xs text-slate-400">Nhiệt độ</div>
+                <div class="text-lg font-bold text-orange-400">${z.temp}°C</div>
+              </div>
+              <div class="bg-slate-900/80 p-3 rounded-lg">
+                <div class="text-xs text-slate-400">Độ ẩm KK</div>
+                <div class="text-lg font-bold text-sky-400">${z.hum}%</div>
+              </div>
+              <div class="bg-slate-900/80 p-3 rounded-lg">
+                <div class="text-xs text-slate-400">Độ ẩm đất</div>
+                <div class="text-lg font-bold ${z.soil < z.threshold ? 'text-rose-400' : 'text-emerald-400'}">${z.soil}%</div>
+              </div>
+            </div>
+
+            <div class="space-y-3 text-sm border-t border-slate-700 pt-3">
+              <div class="flex justify-between items-center">
+                <span class="text-slate-400">Chế độ vận hành:</span>
+                <div class="flex gap-1">
+                  <button onclick="sendCmd('${id}', 'SET_MODE', 'AUTO')" class="px-2.5 py-1 rounded text-xs font-semibold ${z.mode === 'AUTO' ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-300'}">Tự động</button>
+                  <button onclick="sendCmd('${id}', 'SET_MODE', 'MANUAL')" class="px-2.5 py-1 rounded text-xs font-semibold ${z.mode === 'MANUAL' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300'}">Thủ công</button>
+                </div>
+              </div>
+
+              <div class="flex justify-between items-center">
+                <span class="text-slate-400">Ngưỡng tưới tự động:</span>
+                <div class="flex items-center gap-1">
+                  <input type="number" min="10" max="90" value="${z.threshold}" onchange="sendCmd('${id}', 'SET_THRESHOLD', this.value)" class="w-16 bg-slate-900 border border-slate-600 rounded px-2 py-0.5 text-right text-white" />
+                  <span class="text-slate-400">%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <button onclick="sendCmd('${id}', 'TOGGLE_PUMP')" class="w-full py-2.5 rounded-lg font-bold text-sm transition ${z.pump ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950' : 'bg-slate-700 hover:bg-slate-600 text-white'}">
+              ${z.pump ? 'MÁY BƠM ĐANG BẬT (Nhấn để TẮT)' : 'MÁY BƠM ĐANG TẮT (Nhấn để BẬT)'}
+            </button>
+            <div class="text-[11px] text-slate-500 text-right mt-2">Cập nhật: ${z.lastSeen || 'Chưa có dữ liệu'}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAlerts(logs) {
+      if (!logs || logs.length === 0) return;
+      alertList.innerHTML = logs.map(item => `
+        <div class="flex justify-between items-center bg-slate-900/70 px-3 py-2 rounded border-l-4 border-amber-500">
+          <span><strong class="text-amber-300">[${item.zone}]</strong> ${item.msg}</span>
+          <span class="text-xs text-slate-500">${item.time}</span>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>

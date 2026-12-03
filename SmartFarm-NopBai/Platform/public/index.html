@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartFarm IoT Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+
+  <div id="toast-box" class="fixed top-5 right-5 z-50 space-y-2 max-w-sm"></div>
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-slate-900">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-8 space-y-6">
+      <div class="text-center">
+        <div class="w-12 h-12 rounded-xl bg-teal-700 text-white font-bold text-xl flex items-center justify-center mx-auto mb-3">SF</div>
+        <h1 class="text-xl font-bold text-slate-800">SmartFarm IoT Platform</h1>
+        <p class="text-xs text-slate-500 mt-1">Hệ thống Giám sát &amp; Điều khiển Nông nghiệp Thông minh</p>
+      </div>
+
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập</label>
+          <input id="login-user" value="chuvuon" required class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-teal-600">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu</label>
+          <input id="login-pass" type="password" value="" required placeholder="Nhập mật khẩu tài khoản" class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-teal-600">
+        </div>
+        <button type="submit" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 rounded-lg text-sm transition">Đăng nhập Hệ thống</button>
+      </form>
+
+      <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-[11px] text-slate-600 space-y-1">
+        <div class="font-bold text-slate-700">Vai trò tài khoản kiểm thử:</div>
+        <div>• <strong>admin</strong> — Tenant Admin (Cập nhật OTA toàn hệ thống, REST API)</div>
+        <div>• <strong>chuvuon</strong> — Chủ vườn (4 khu, Thêm thiết bị, Bot Telegram &amp; Phân quyền NV)</div>
+        <div>• <strong>nhanvien1</strong> — Kỹ thuật viên (Khu A &amp; B, được nhận cảnh báo)</div>
+        <div>• <strong>xem1</strong> — Giám sát viên (Chỉ xem, không nhận cảnh báo)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN PLATFORM CHÍNH -->
+  <div id="main-app" class="hidden min-h-screen flex">
+    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0">
+      <div>
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center font-bold">SF</div>
+          <div>
+            <div class="font-bold text-teal-800 text-base leading-tight">SmartFarm IoT</div>
+            <div id="sidebar-role-label" class="text-[11px] text-teal-600 font-semibold">--</div>
+          </div>
+        </div>
+
+        <nav class="p-3 space-y-1 text-sm">
+          <div class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Giám sát &amp; Vận hành</div>
+          <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium bg-teal-50 text-teal-700">
+            <span>📊</span> Dashboards Khu vực
+          </button>
+          <button onclick="switchTab('alarms')" id="nav-alarms" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+            <span>⚠️</span> Cảnh báo (Alarms)
+          </button>
+
+          <!-- MENU CỦA CHỦ VƯỜN & TENANT ADMIN -->
+          <div id="owner-menu" class="hidden">
+            <div class="px-3 pt-4 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Quản lý Nông trại</div>
+            <button onclick="switchTab('devices')" id="nav-devices" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+              <span>🔌</span> Thiết bị &amp; Gateways
+            </button>
+            <button onclick="switchTab('wifi')" id="nav-wifi" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+              <span>📶</span> Cài đặt Wi-Fi Gateway
+            </button>
+            <button onclick="switchTab('users')" id="nav-users" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+              <span>👥</span> Phân quyền &amp; Thông báo
+            </button>
+          </div>
+
+          <!-- MENU CHỈ DÀNH RIÊNG CHO TENANT ADMIN -->
+          <div id="tenant-menu" class="hidden">
+            <div class="px-3 pt-4 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-600">Quản trị Hệ thống (Tenant)</div>
+            <button onclick="switchTab('ota')" id="nav-ota" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+              <span>🚀</span> Cập nhật OTA Toàn hệ thống
+            </button>
+            <button onclick="switchTab('api')" id="nav-api" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50">
+              <span>🔗</span> REST API &amp; Tích hợp
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
+        <div class="text-xs font-bold text-slate-700" id="sidebar-user-name">--</div>
+        <div class="text-[11px] text-slate-500" id="sidebar-user-scope">--</div>
+        <button onclick="logout()" class="w-full py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded text-xs border border-rose-200">Đăng xuất</button>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-white border-b border-slate-200 px-6 py-3 flex justify-between items-center">
+        <div class="text-sm text-slate-500" id="breadcrumb">Hệ Thống Giám Sát Vườn &gt; <strong class="text-slate-800">DASHBOARD</strong></div>
+        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">● MQTTS 8883 TLSv1.3</span>
+      </header>
+
+      <main class="p-6 space-y-6 overflow-y-auto">
+        <!-- TAB DASHBOARD -->
+        <section id="tab-dashboard" class="space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+              <h2 class="font-bold text-teal-800 text-base">Danh sách khu vực được cấp quyền giám sát</h2>
+              <span class="text-xs text-slate-400">Nhấn vào từng khu để điều khiển &amp; xem biểu đồ chi tiết</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-500 text-xs border-b border-slate-200">
+                    <th class="py-3 px-4">Khu Vực</th><th class="py-3 px-4">Giống cây</th><th class="py-3 px-4">Nhiệt độ</th>
+                    <th class="py-3 px-4">Độ ẩm đất</th><th class="py-3 px-4">Thời tiết</th><th class="py-3 px-4">Bể nước</th>
+                    <th class="py-3 px-4">Máy bơm</th><th class="py-3 px-4">Mái che</th><th class="py-3 px-4">Chế độ</th><th class="py-3 px-4">Kết nối</th>
+                  </tr>
+                </thead>
+                <tbody id="zones-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+              <h3 class="font-bold text-teal-800 text-sm mb-3">Biểu đồ So sánh Nhiệt độ &amp; Độ ẩm đất</h3>
+              <canvas id="overviewChart" height="150"></canvas>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col">
+              <h3 class="font-bold text-teal-800 text-sm mb-3">Danh sách cảnh báo chung</h3>
+              <div id="overview-alerts" class="space-y-2 text-xs overflow-y-auto max-h-56">
+                <p class="text-slate-400 italic">Không có cảnh báo nào.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB CHI TIẾT TỪNG KHU -->
+        <section id="tab-zone-detail" class="hidden space-y-6">
+          <div class="flex flex-wrap gap-4 items-stretch">
+            <button onclick="switchTab('dashboard')" class="bg-teal-700 hover:bg-teal-800 text-white font-bold px-6 py-4 rounded-xl shadow-sm flex items-center gap-2">← Quay lại</button>
+            <div class="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+              <div class="text-xs font-bold text-slate-400 uppercase mb-3">Bảng điều khiển thiết bị — <span id="detail-zone-title" class="text-teal-700"></span></div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <label class="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200 cursor-pointer">
+                  <span class="text-sm font-medium">⚙️ Chế độ tự động</span>
+                  <input type="checkbox" id="toggle-mode" onchange="controlDetail('mode', this)" class="w-5 h-5 accent-teal-600">
+                </label>
+                <label class="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200 cursor-pointer">
+                  <span class="text-sm font-medium">💧 Máy bơm nước</span>
+                  <input type="checkbox" id="toggle-pump" onchange="controlDetail('pump', this)" class="w-5 h-5 accent-teal-600">
+                </label>
+                <label class="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200 cursor-pointer">
+                  <span class="text-sm font-medium">⛱️ Mái che nắng mưa</span>
+                  <input type="checkbox" id="toggle-roof" onchange="controlDetail('roof', this)" class="w-5 h-5 accent-teal-600">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+              <h3 class="font-bold text-slate-700 text-sm mb-3">THEO DÕI NHIỆT ĐỘ (°C) &amp; ĐỘ ẤM ĐẤT (%)</h3>
+              <canvas id="detailChart" height="110"></canvas>
+            </div>
+            <div class="space-y-4">
+              <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 text-center">
+                <div class="text-xs text-slate-400">Phiên bản Firmware</div>
+                <div id="detail-fw-version" class="text-xl font-extrabold text-sky-700 mt-1">v3.0.0</div>
+                <div id="detail-health" class="text-[11px] text-slate-500 mt-1">RSSI: -- dBm • Uptime: --</div>
+              </div>
+              <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 text-center">
+                <div class="text-xs text-slate-400">Trạng thái kết nối</div>
+                <div id="detail-last-seen" class="text-[11px] text-slate-400 mb-1">Cập nhật: --</div>
+                <div id="detail-conn-status" class="text-2xl font-extrabold text-rose-600">OFFLINE</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h3 class="font-bold text-teal-800 text-sm mb-4">⚙️ CẤU HÌNH GIỐNG CÂY &amp; NGƯỠNG TỰ ĐỘNG (FAIL-SAFE)</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div><label class="block text-xs text-slate-500 mb-1">Giống cây trồng</label><input type="text" id="cfg-crop" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></div>
+              <div><label class="block text-xs text-slate-500 mb-1">Ngưỡng độ ẩm tưới (%)</label><input type="number" id="cfg-soil" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></div>
+              <div><label class="block text-xs text-slate-500 mb-1">Ngưỡng nhiệt độ đóng mái che (°C)</label><input type="number" step="0.5" id="cfg-temp" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></div>
+            </div>
+            <div class="mt-4 flex justify-end">
+              <button onclick="saveZoneConfig()" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-5 py-2 rounded-lg text-sm">Lưu cấu hình</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h3 class="font-bold text-slate-700 text-sm mb-3">Nhật ký Lệnh điều khiển &amp; Xác nhận phản hồi từ Thiết bị (ACK)</h3>
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 border-b">
+                  <th class="p-2.5">Lệnh điều khiển</th><th class="p-2.5">Trạng thái phản hồi</th><th class="p-2.5">Gửi lúc</th><th class="p-2.5">Thiết bị xác nhận lúc</th><th class="p-2.5">Người gửi</th>
+                </tr>
+              </thead>
+              <tbody id="cmd-logs-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB CẢNH BÁO -->
+        <section id="tab-alarms" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <h2 class="font-bold text-teal-800 text-base mb-4">Quản lý Cảnh báo &amp; Sự cố</h2>
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-500 text-xs border-b">
+                <th class="p-3">Thời gian</th><th class="p-3">Khu vực</th><th class="p-3">Nội dung</th><th class="p-3">Đã thông báo tới</th><th class="p-3">Trạng thái</th><th class="p-3">Xử lý</th>
+              </tr>
+            </thead>
+            <tbody id="full-alarms-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </section>
+
+        <!-- TAB THÊM THIẾT BỊ -->
+        <section id="tab-devices" class="hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h2 class="font-bold text-teal-800 text-base mb-4">Thêm Thiết bị Mới vào Nông trại</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input id="dev-name" placeholder="Tên thiết bị (VD: Node Khu B)" class="border rounded-lg px-3 py-2 text-sm">
+              <select id="dev-type" class="border rounded-lg px-3 py-2 text-sm">
+                <option value="Node Cảm biến (ESP-NOW)">Node Cảm biến / Bơm (ESP-NOW)</option>
+                <option value="Gateway (MQTTS + ESP-NOW)">Gateway Trung tâm (Wi-Fi)</option>
+              </select>
+              <select id="dev-zone" class="border rounded-lg px-3 py-2 text-sm">
+                <option value="zone_a">Khu_A</option><option value="zone_b">Khu_B</option><option value="zone_c">Khu_C</option><option value="zone_d">Khu_D</option>
+              </select>
+              <input id="dev-token" placeholder="Mã định danh / Token thiết bị" class="border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <button onclick="addDevice()" class="mt-3 bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">+ Đăng ký Thiết bị</button>
+          </div>
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-xs border-b">
+                  <th class="p-3">Tên thiết bị</th><th class="p-3">Loại</th><th class="p-3">Khu vực</th><th class="p-3">Token</th><th class="p-3">Firmware</th><th class="p-3">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="devices-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB CÀI ĐẶT WI-FI GATEWAY -->
+        <section id="tab-wifi" class="hidden max-w-xl bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+          <h2 class="font-bold text-teal-800 text-base">Cập nhật Tên Wi-Fi &amp; Mật khẩu cho Gateway</h2>
+          <p class="text-xs text-slate-500">Cập nhật thông tin mạng Wi-Fi mới cho bộ điều khiển trung tâm (lưu trực tiếp vào bộ nhớ NVS của thiết bị).</p>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tên Wi-Fi mới (SSID)</label><input id="wifi-ssid" placeholder="Nhập tên mạng Wi-Fi..." class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu Wi-Fi mới</label><input id="wifi-pass" type="password" placeholder="Nhập mật khẩu Wi-Fi..." class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+          <button onclick="provisionWifi()" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm">Cập nhật Wi-Fi xuống Gateway</button>
+        </section>
+
+        <!-- TAB PHÂN QUYỀN NHÂN VIÊN & CẤU HÌNH TELEGRAM BOT (CHỦ VƯỜN) -->
+        <section id="tab-users" class="hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-3">
+            <h2 class="font-bold text-teal-800 text-base">Cấu hình Telegram Bot của Trang trại (Nhận Cảnh báo)</h2>
+            <p class="text-xs text-slate-500">Chủ vườn tự tạo Bot trên <code>@BotFather</code> và dán Token vào đây để hệ thống gửi thông báo sự cố tới các nhân viên được cấp phép bên dưới.</p>
+            <div class="flex gap-3 max-w-xl">
+              <input id="farm-bot-token" type="password" placeholder="Dán Telegram Bot Token của vườn..." class="flex-1 border rounded-lg px-3 py-2 text-sm">
+              <button onclick="saveTelegramToken()" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-lg text-sm font-semibold">Lưu Bot Token</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <h2 class="font-bold text-teal-800 text-base">Thêm Nhân viên &amp; Phân quyền Khu vực / Nhận Thông báo</h2>
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+              <input id="usr-username" placeholder="Tên đăng nhập" class="border rounded-lg px-3 py-2 text-sm">
+              <input id="usr-password" placeholder="Mật khẩu" class="border rounded-lg px-3 py-2 text-sm">
+              <input id="usr-fullname" placeholder="Họ và tên nhân viên" class="border rounded-lg px-3 py-2 text-sm">
+              <input id="usr-chatid" placeholder="Telegram Chat ID (Tùy chọn)" class="border rounded-lg px-3 py-2 text-sm">
+              <select id="usr-perm" class="border rounded-lg px-3 py-2 text-sm">
+                <option value="READ">Chỉ xem thông số (READ)</option>
+                <option value="WRITE">Được điều khiển thiết bị (WRITE)</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-4 text-xs bg-slate-50 p-3 rounded-lg border">
+              <div class="flex flex-wrap items-center gap-4">
+                <span class="font-bold text-slate-600">Khu vực được phép truy cập:</span>
+                <label class="flex items-center gap-1.5"><input type="checkbox" value="zone_a" class="zone-chk" checked> Khu_A</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" value="zone_b" class="zone-chk" checked> Khu_B</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" value="zone_c" class="zone-chk"> Khu_C</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" value="zone_d" class="zone-chk"> Khu_D</label>
+              </div>
+              <label class="flex items-center gap-2 font-bold text-teal-700 bg-teal-50 px-3 py-1.5 rounded border border-teal-200 cursor-pointer">
+                <input type="checkbox" id="usr-alerts" checked class="accent-teal-700"> 🔔 Cho phép nhận thông báo cảnh báo
+              </label>
+            </div>
+            <button onclick="addUser()" class="bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">+ Tạo Tài khoản &amp; Lưu Phân quyền</button>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-xs border-b">
+                  <th class="p-3">Tài khoản</th><th class="p-3">Họ tên</th><th class="p-3">Vai trò</th><th class="p-3">Khu vực quản lý</th><th class="p-3">Quyền thao tác</th><th class="p-3">Nhận thông báo cảnh báo</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB CẬP NHẬT OTA TOÀN HỆ THỐNG (CHỈ TENANT ADMIN) -->
+        <section id="tab-ota" class="hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h2 class="font-bold text-teal-800 text-base mb-4">Tải lên gói Firmware (.bin) để Cập nhật Hàng loạt (Fleet OTA)</h2>
+            <form onsubmit="uploadFirmware(event)" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+              <div><label class="block text-xs text-slate-500 mb-1">Số phiên bản</label><input id="ota-version" placeholder="VD: v3.1.0" required class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+              <div><label class="block text-xs text-slate-500 mb-1">Nền tảng phần cứng</label><input id="ota-target" value="ESP32-S2 / S3" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+              <div><label class="block text-xs text-slate-500 mb-1">File biên dịch (.bin)</label><input type="file" id="ota-file" accept=".bin" required class="w-full border rounded-lg px-2 py-1.5 text-sm"></div>
+              <button type="submit" class="bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Upload gói Firmware</button>
+            </form>
+          </div>
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-xs border-b">
+                  <th class="p-3">Phiên bản</th><th class="p-3">Phần cứng</th><th class="p-3">Tên file</th><th class="p-3">Ngày tải lên</th><th class="p-3">Triển khai đồng loạt</th>
+                </tr>
+              </thead>
+              <tbody id="ota-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB REST API & TÍCH HỢP NỀN TẢNG (CHỈ TENANT ADMIN) -->
+        <section id="tab-api" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <div class="flex justify-between items-center">
+            <div>
+              <h2 class="font-bold text-teal-800 text-base">RESTful API &amp; Live Console (Quản trị Nền tảng)</h2>
+              <p class="text-xs text-slate-500">Yêu cầu Header xác thực: <code id="api-key-hint">x-api-key: YOUR_API_KEY</code></p>
+            </div>
+            <button onclick="testLiveAPI()" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-lg text-xs font-bold">▶ Chạy thử GET /api/v1/zones</button>
+          </div>
+          <pre id="api-response-box" class="bg-slate-900 text-emerald-400 p-4 rounded-lg text-xs overflow-x-auto max-h-72">Nhấn nút bên trên để kiểm thử phản hồi API trực tiếp...</pre>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let appDB = null;
+    let selectedZoneId = 'zone_a';
+    let overviewChart = null;
+    let detailChart = null;
+
+    function showToast(message, level = 'info') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const colors = level === 'error'
+        ? 'bg-rose-600 text-white'
+        : (level === 'success' ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white');
+      el.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-medium transition`;
+      el.textContent = message;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 5000);
+    }
+
+    const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${wsProtocol}//${location.host}`);
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'SYNC_STATE') {
+        appDB = msg.db;
+        if (currentUser) renderAll();
+      } else if (msg.type === 'TOAST') {
+        showToast(msg.message, msg.level);
+      } else if (msg.type === 'ZONE_ALERT' && currentUser) {
+        if (Array.isArray(msg.targetUsernames) && msg.targetUsernames.includes(currentUser.username)) {
+          showToast(msg.message, 'warning');
+        }
+      }
+    };
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('login-user').value,
+          password: document.getElementById('login-pass').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Đăng nhập thất bại', 'error');
+
+      currentUser = data.user;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+
+      document.getElementById('sidebar-role-label').textContent = currentUser.role;
+      document.getElementById('sidebar-user-name').textContent = currentUser.fullName;
+      document.getElementById('sidebar-user-scope').textContent = `Khu vực: ${(currentUser.allowedZones || []).join(', ').toUpperCase()} (${currentUser.permission})`; document.getElementById('api-key-hint').textContent = `x-api-key: ${currentUser.apiKey || 'YOUR_API_KEY'}`;
+
+      document.getElementById('owner-menu').classList.toggle('hidden', !['ADMIN', 'OWNER'].includes(currentUser.role));
+      document.getElementById('tenant-menu').classList.toggle('hidden', currentUser.role !== 'ADMIN');
+
+      switchTab('dashboard');
+      renderAll();
+    }
+
+    function logout() {
+      currentUser = null;
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    async function apiCall(url, method = 'GET', body = null) {
+      const opts = {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': (currentUser && currentUser.apiKey) ? currentUser.apiKey : ''
+        }
+      };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Thao tác bị từ chối', 'error');
+        return { error: true, rollback: data.rollback };
+      }
+      return data;
+    }
+
+    function switchTab(tabName) {
+      ['dashboard', 'zone-detail', 'alarms', 'devices', 'wifi', 'users', 'ota', 'api'].forEach(t => {
+        const sec = document.getElementById('tab-' + t);
+        if (sec) sec.classList.add('hidden');
+      });
+      const targetSec = document.getElementById('tab-' + tabName);
+      if (targetSec) targetSec.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.className = 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-slate-600 hover:bg-slate-50';
+      });
+      const activeNav = document.getElementById('nav-' + (tabName === 'zone-detail' ? 'dashboard' : tabName));
+      if (activeNav) {
+        activeNav.className = 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium bg-teal-50 text-teal-700';
+      }
+      document.getElementById('breadcrumb').innerHTML = `Hệ Thống Giám Sát Vườn &gt; <strong class="text-slate-800 uppercase">${tabName}</strong>`;
+    }
+
+    function openZoneDetail(zoneId) {
+      selectedZoneId = zoneId;
+      switchTab('zone-detail');
+      renderZoneDetail();
+    }
+
+    function renderAll() {
+      if (!appDB || !currentUser) return;
+      renderZonesTable();
+      renderOverviewChart();
+      renderAlarms();
+      renderDevices();
+      renderOTA();
+      renderUsers();
+      if (!document.getElementById('tab-zone-detail').classList.contains('hidden')) {
+        renderZoneDetail();
+      }
+    }
+
+    function renderZonesTable() {
+      const allowed = Object.values(appDB.zones || {}).filter(z => (currentUser.allowedZones || []).includes(z.id));
+      document.getElementById('zones-table-body').innerHTML = allowed.map(z => `
+        <tr onclick="openZoneDetail('${z.id}')" class="hover:bg-teal-50/50 cursor-pointer transition">
+          <td class="py-3.5 px-4 font-bold text-teal-700">${z.name}</td>
+          <td class="py-3.5 px-4 text-slate-600">${z.crop || '--'}</td>
+          <td class="py-3.5 px-4 font-semibold text-amber-600">${z.temp ?? '--'} °C</td>
+          <td class="py-3.5 px-4 font-semibold text-emerald-600">${z.soil ?? '--'} %</td>
+          <td class="py-3.5 px-4"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">${z.weather || '--'}</span></td>
+          <td class="py-3.5 px-4"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-700">${z.tank || '--'}</span></td>
+          <td class="py-3.5 px-4 font-semibold ${z.pump ? 'text-sky-600' : 'text-slate-400'}">${z.pump ? 'ĐANG BƠM' : 'TẮT'}</td>
+          <td class="py-3.5 px-4 text-xs font-semibold ${z.roof ? 'text-slate-600' : 'text-emerald-700'}">${z.roof ? 'ĐANG MỞ' : 'ĐÃ ĐÓNG'}</td>
+          <td class="py-3.5 px-4"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-700">${z.mode === 'AUTO' ? 'TỰ ĐỘNG' : 'THỦ CÔNG'}</span></td>
+          <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${z.online ? 'bg-emerald-100 text
